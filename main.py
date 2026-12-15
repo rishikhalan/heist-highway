@@ -55,6 +55,8 @@ ISO_Z = 0.90 * ZOOM
 BASE_SPEED = 560
 MAX_CRUISE = 880
 SPEED_RAMP = 3.0          # extra speed per second survived
+ACCEL = 520
+BRAKE = 950
 
 # Colours
 ROAD_COL = (62, 65, 72)
@@ -62,15 +64,37 @@ SIDEWALK_COL = (205, 210, 205)
 GRASS_COL = (138, 196, 92)
 DASH_COL = (235, 235, 240)
 WINDOW_COL = (58, 78, 108)
+YELLOW_LINE = (232, 188, 40)
+WHITE = (255, 255, 255)
+WHITE_LINE = (232,232,232)
 BUILDING_COLORS = [
     (196, 78, 78), (150, 205, 232), (232, 226, 200),
     (120, 150, 196), (210, 150, 90), (170, 120, 170),
 ]
-
+CIV_COLORS = [
+    (200, 60, 60), (60, 110, 200), (232, 232, 232), (44, 44, 50),
+    (90, 160, 100), (230, 150, 50), (160, 160, 172),
+]
+# Car "models": size, weight, health and colours
+MODELS = {
+    "player":  dict(kind="player", len=66, wid=34, h=11, cab=30, cabh=10, rad=27,
+                    mass=1.0, hp=100, dmg=0.8, body=(240, 196, 50),
+                    glass=(44, 58, 86), turn=2.8, grip=7.0, speed=1.0),
+    "cruiser": dict(kind="cop", len=66, wid=34, h=11, cab=30, cabh=10, rad=27,
+                    mass=1.0, hp=45, dmg=1.0, body=(236, 238, 244),
+                    glass=(30, 40, 76), turn=2.5, grip=6.5, speed=1.0),
+    "swat":    dict(kind="cop", len=90, wid=46, h=18, cab=42, cabh=14, rad=38,
+                    mass=2.4, hp=150, dmg=0.6, body=(38, 40, 48),
+                    glass=(70, 82, 100), turn=1.9, grip=5.0, speed=0.82),
+    "civ":     dict(kind="civ", len=64, wid=34, h=11, cab=30, cabh=10, rad=27,
+                    mass=1.0, hp=60, dmg=1.2, body=(200, 60, 60),
+                    glass=(52, 66, 92), turn=2.4, grip=7.0, speed=1.0),
+}
 
 # ----------------------------------------------------------------------
 # Small helpers
 # ----------------------------------------------------------------------
+#Linear Interpolation. It is used when drawing windows on buildings. It calculates positions along the edges of the building.
 def lerp(a, b, t):
     return a + (b - a) * t
 
