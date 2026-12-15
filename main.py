@@ -24,7 +24,7 @@ player. Everything is drawn relative to it. The city is infinite: each
 block of buildings is generated from its grid coordinates (i, j) using a 
 seeded random generator, so it looks the same every time you come back.
 """
-
+import asyncio
 import math
 import random
 import sys
@@ -661,31 +661,46 @@ class Game:
 WHITE = (255, 255, 255)
 
 
-def main():
+
+async def main():
     pygame.init()
+
     screen = pygame.display.set_mode((WIDTH, HEIGHT))
-    pygame.display.set_caption("Escape Road - isometric chase")
+    pygame.display.set_caption("Heist Highway")
+
     clock = pygame.time.Clock()
     game = Game()
 
-    while True:
+    running = True
+
+    while running:
         dt = min(clock.tick(FPS) / 1000.0, 0.05)
+
         for event in pygame.event.get():
             if event.type == pygame.QUIT:
-                pygame.quit()
-                sys.exit()
+                running = False
+
             if event.type == pygame.KEYDOWN:
                 if event.key == pygame.K_ESCAPE:
-                    pygame.quit()
-                    sys.exit()
+                    running = False
+
                 if (event.key == pygame.K_SPACE and not game.alive
                         and game.dead_t > 0.8):
                     game.reset()
 
+        if not running:
+            break
+
         game.update(dt, pygame.key.get_pressed())
         game.draw(screen)
+
         pygame.display.flip()
+
+        # Allow the browser to process its events
+        await asyncio.sleep(0)
+
+    pygame.quit()
 
 
 if __name__ == "__main__":
-    main()
+    asyncio.run(main())
