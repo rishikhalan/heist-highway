@@ -1,14 +1,14 @@
 """
-ESCAPE ROAD  (no classes)  -  CLASS 4: ISOMETRIC 3D
-=======================================================================
+ESCAPE ROAD  (no classes)  -  CLASS 5: POLICE, WANTED LEVEL AND COINS
+======================================================================
 New ideas today:
-  * the isometric projection (two formulas!), boxes made from polygons, the painter's algorithm
-  * drawing order (sort by x + y), tyre marks
+  * one function (drive) used by many vehicles, simple AI (aim at where the player WILL be)
+  * spawning into lists, list comprehensions, circle-vs-circle crashes with mass
 
-Controls: Same as class 3, but now in 3D.
-Run:      python class4_isometric.py
+Controls: Same as class 4.  Survive!  Ram the cops to wreck them.  Collect coins.
+Run:      python class5_police.py
 
-Look for the comments that say  >>> NEW IN CLASS 4  - that is today's code.
+Look for the comments that say  >>> NEW IN CLASS 5  - that is today's code.
 """
 
 import math
@@ -47,7 +47,6 @@ GRASS_COLOR = (134, 192, 92)
 SIDEWALK_COLOR = (206, 208, 204)
 BUILDING_COLORS = [(196, 78, 78), (150, 205, 232), (232, 226, 200),
                    (120, 150, 196), (210, 150, 90), (170, 120, 170)]
-# >>> NEW IN CLASS 4
 # isometric view: these 3 numbers turn (x, y, height) into a 3D-looking picture
 ISO_X = 0.375
 ISO_Y = 0.1875
@@ -97,7 +96,6 @@ def draw_bar(x, y, width, height, fraction, color):
     inner = int((width - 8) * clamp(fraction, 0, 1))
     pygame.draw.rect(screen, color, (x + 4, y + 4, inner, height - 8), border_radius=4)
     pygame.draw.rect(screen, WHITE, (x, y, width, height), 3, border_radius=6)
-# >>> NEW IN CLASS 4
 def lerp(a, b, t):
     """A number that is part of the way from a to b (t = 0 gives a, t = 1 gives b)."""
     return a + (b - a) * t
@@ -122,6 +120,21 @@ CAR_TYPES = {
         "color": (240, 196, 50), "glass": (44, 58, 86),
         "turn": 2.8, "grip": 7.0, "speed": 1.0,
     },
+    # >>> NEW IN CLASS 5
+    "cruiser": {
+        "name": "POLICE CRUISER", "desc": "",
+        "length": 66, "width": 34, "height": 11, "cab_length": 30, "cab_height": 10,
+        "radius": 27, "mass": 1.0, "hp": 45, "armour": 1.0,
+        "color": (236, 238, 244), "glass": (30, 40, 76),
+        "turn": 2.5, "grip": 6.5, "speed": 1.0,
+    },
+    "swat": {
+        "name": "SWAT TRUCK", "desc": "",
+        "length": 90, "width": 46, "height": 18, "cab_length": 42, "cab_height": 14,
+        "radius": 38, "mass": 2.4, "hp": 150, "armour": 0.6,
+        "color": (38, 40, 48), "glass": (70, 82, 100),
+        "turn": 1.9, "grip": 5.0, "speed": 0.82,
+    },
 }
 
 
@@ -137,8 +150,17 @@ def make_vehicle(x, y, angle, kind):
         "steer": 0.0,                # the steering wheel (eases toward the key press)
         "braking": False,            # True while the brake lights are on
         "hp": stats["hp"],           # health
-        # >>> NEW IN CLASS 4
         "last_skid": None,           # where the wheels were last frame (for tyre marks)
+        # >>> NEW IN CLASS 5
+        "dead": False,               # True for a wrecked cop
+        "burn_time": 0.0,            # how long the wreck has been burning
+        "flank": 0.0,                # cops: how far to the side this cop aims
+        "speed_factor": 1.0,         # cops: some are a little faster than others
+        "avoid_time": 0.0,           # cops: turning away from a wall
+        "avoid_dir": 1,
+        "reverse_time": 0.0,         # cops: backing up
+        "stuck_time": 0.0,           # cops: how long the cop has been stuck
+        "last_diff": 0.0,
     }
     return vehicle
 
@@ -209,12 +231,14 @@ game = {"state": "play", "car_type": "street"}   # everything about this run
 car = make_vehicle(380, -48, math.pi, "street")  # the player's car
 camera = {"x": 380.0, "y": -48.0}               # where the camera is looking
 game["best"] = 0
-# >>> NEW IN CLASS 4
 camera["zoom"] = 1.0                            # 1 = normal, bigger = closer
 camera["shift_x"] = 0                           # moves the picture on the window
 camera["shift_y"] = 0
 skids = []                                      # tyre marks on the road
 blocks = {}                                     # city blocks we already built
+# >>> NEW IN CLASS 5
+cops = []                                       # the police cars
+coins = []                                      # coins lying on the road
 
 
 # ======================================================================
@@ -321,12 +345,36 @@ def collide_with_buildings(v):
                     v["vx"] -= 1.3 * into_wall * nx    # bounce off
                     v["vy"] -= 1.3 * into_wall * ny
     return biggest, hit_x, hit_y
+# >>> NEW IN CLASS 5
+def collide_vehicles(a, b):
+    """Two cars are circles. If they overlap: push apart and swap speed."""
+    dx, dy = b["x"] - a["x"], b["y"] - a["y"]
+    dist = math.hypot(dx, dy)
+    min_dist = a["stats"]["radius"] + b["stats"]["radius"]
+    if dist >= min_dist or dist < 0.0001:
+        return 0.0                                     # not touching
+    nx, ny = dx / dist, dy / dist                      # the line between the centres
+    push = min_dist - dist
+    mass_a, mass_b = a["stats"]["mass"], b["stats"]["mass"]
+    total = mass_a + mass_b
+    a["x"] -= nx * push * (mass_b / total)             # the lighter car moves more
+    a["y"] -= ny * push * (mass_b / total)
+    b["x"] += nx * push * (mass_a / total)
+    b["y"] += ny * push * (mass_a / total)
+    closing = (b["vx"] - a["vx"]) * nx + (b["vy"] - a["vy"]) * ny
+    if closing >= 0:
+        return 0.0                                     # already moving apart
+    j = -(1 + 0.5) * closing / (1 / mass_a + 1 / mass_b)
+    a["vx"] -= j / mass_a * nx
+    a["vy"] -= j / mass_a * ny
+    b["vx"] += j / mass_b * nx
+    b["vy"] += j / mass_b * ny
+    return -closing                                    # the impact speed
 
 
 # ======================================================================
 # 8. DRAWING
 # ======================================================================
-# >>> NEW IN CLASS 4
 def project(x, y, z=0):
     """
     Turn a world position (x, y, height z) into a window position.
@@ -338,7 +386,6 @@ def project(x, y, z=0):
 
 
 # ---------------- the ground ----------------
-# >>> NEW IN CLASS 4
 def draw_quad(color, x0, y0, x1, y1, z=0):
     """A flat rectangle lying on the ground (or at height z)."""
     corners = [project(x0, y0, z), project(x1, y0, z), project(x1, y1, z), project(x0, y1, z)]
@@ -377,7 +424,6 @@ def add_tire_marks(v):
         if v["last_skid"] is not None:
             for old, new in zip(v["last_skid"], wheels):
                 skids.append({"x1": old[0], "y1": old[1], "x2": new[0], "y2": new[1], "life": 6.0})
-        # >>> NEW IN CLASS 4
         v["last_skid"] = wheels
     else:
         v["last_skid"] = None
@@ -393,7 +439,6 @@ def update_skids(dt):
 
 
 # ---------------- vehicles ----------------
-# >>> NEW IN CLASS 4
 def draw_box(cx, cy, angle, length, width, z0, h, color, windows=False):
     """
     Draw a 3D box (a building, or a part of a car) in the isometric view.
@@ -464,10 +509,18 @@ def draw_vehicle(v):
             tx, ty = at(-length / 2 + 1, side)
             tail = (255, 40, 30) if v["braking"] else (150, 22, 22)
             draw_box(tx, ty, v["angle"], 3, 8, 8, 4, tail)
+    # >>> NEW IN CLASS 5
+    if v["kind"] in ("cruiser", "swat") and not v["dead"]:        # flashing police lights
+        phase = int(pygame.time.get_ticks() / 160 + v["flank"]) % 2
+        top = 5 + stats["height"] + stats["cab_height"]
+        for k, side in enumerate((-width * 0.2, width * 0.2)):
+            lx, ly = at(-4, side)
+            on = (phase + k) % 2 == 0
+            light = ((255, 50, 50) if k == 0 else (60, 110, 255)) if on else (70, 70, 80)
+            draw_box(lx, ly, v["angle"], 8, width * 0.34, top, 4, light)
 
 
 # ---------------- buildings ----------------
-# >>> NEW IN CLASS 4
 def draw_building(b):
     """A building is a tall box with windows, and an air-conditioner on the roof."""
     cx, cy = (b["x0"] + b["x1"]) / 2, (b["y0"] + b["y1"]) / 2
@@ -476,10 +529,19 @@ def draw_building(b):
 
 
 # ---------------- coins, bullets and particles ----------------
+# >>> NEW IN CLASS 5
+def draw_coin(coin):
+    """A gold coin that bobs up and down."""
+    bob = 20 + 5 * math.sin(pygame.time.get_ticks() / 250 + coin["phase"])
+    gx, gy = project(coin["x"], coin["y"], 0)
+    cx, cy = project(coin["x"], coin["y"], bob)
+    pygame.draw.ellipse(screen, (40, 42, 48), (gx - 8, gy - 3, 16, 7))      # shadow
+    pygame.draw.circle(screen, (255, 205, 40), (cx, cy), 9)
+    pygame.draw.circle(screen, (190, 140, 20), (cx, cy), 9, 2)
+    pygame.draw.circle(screen, (255, 235, 140), (cx - 2, cy - 2), 3)
 
 
 # ---------------- putting the picture together ----------------
-# >>> NEW IN CLASS 4
 def depth_of(thing):
     """The number we sort by: the first item of (depth, kind, thing)."""
     return thing[0]
@@ -489,20 +551,23 @@ def draw_world():
     """Draw everything in the right ORDER: far things first, near things last."""
     draw_ground()
     draw_skids()
-    # >>> NEW IN CLASS 4
+    # >>> NEW IN CLASS 5
+    for coin in coins:
+        draw_coin(coin)
     # collect everything that has height in one list...
     things = []
     for i, j in blocks_in_view(2000):
         for b in get_block(i, j):
             things.append(((b["x0"] + b["x1"] + b["y0"] + b["y1"]) / 2, "building", b))
     things.append((car["x"] + car["y"], "vehicle", car))
-    # >>> NEW IN CLASS 4
+    # >>> NEW IN CLASS 5
+    for cop in cops:
+        things.append((cop["x"] + cop["y"], "vehicle", cop))
     # ...then sort it by x + y (small = far away = drawn first)
     things.sort(key=depth_of)
     for key, kind, thing in things:
         if kind == "building":
             draw_building(thing)
-        # >>> NEW IN CLASS 4
         else:
             draw_vehicle(thing)
 
@@ -530,6 +595,12 @@ def draw_hud():
     draw_bar(16, 16, 224, 26, health, color)
     draw_text(car["stats"]["name"], small_font, WHITE, 16, 48)
     draw_text("SCORE " + str(score()), font, GOLD, WIDTH - 220, 16)
+    # >>> NEW IN CLASS 5
+    draw_text("CASH $" + str(game["cash"]), font, GREEN, WIDTH - 220, 48)
+    for k in range(5):                                     # the wanted stars
+        star_color = GOLD if k < stars() else (70, 70, 82)
+        pygame.draw.circle(screen, star_color, (WIDTH // 2 - 100 + k * 50, 36), 17)
+        pygame.draw.circle(screen, (40, 40, 50), (WIDTH // 2 - 100 + k * 50, 36), 17, 3)
     if game["state"] == "dead":
         draw_overlay([("CRASHED!", big_font, RED),
                       ("Score: " + str(score()) + "     Best: " + str(game["best"]), font, WHITE),
@@ -553,8 +624,13 @@ def reset_game():
     game["time"] = 0.0                             # seconds since the run began
     game["distance"] = 0.0                         # how far the car has driven
     game["bonus"] = 0                              # extra score points
-    # >>> NEW IN CLASS 4
     skids.clear()
+    # >>> NEW IN CLASS 5
+    cops.clear()
+    coins.clear()
+    game["cash"] = 0
+    game["kills"] = 0
+    game["spawn_time"] = 1.0                       # countdown to the next cop
 
 
 def update_player(dt, keys):
@@ -582,25 +658,155 @@ def update_camera(dt):
     camera["y"] += (target_y - camera["y"]) * follow
 
 
+# >>> NEW IN CLASS 5
 def everyone():
-    """A list of all the vehicles that can crash."""
-    return [car]
+    """A list of all the vehicles that can crash: the player and the cops."""
+    return [car] + cops
 
 
+# >>> NEW IN CLASS 5
+def stars():
+    """The wanted level (1 to 5): it goes up as time passes and cops are wrecked."""
+    return min(5, 1 + int((game["time"] + game["kills"] * 6) // 20))
+
+
+def cop_steer(cop, dt):
+    """Decide how much the cop should turn: -1 (left) ... +1 (right)."""
+    # aim at where the player WILL be: position + velocity * 0.35
+    aim_x = car["x"] + car["vx"] * 0.35
+    aim_y = car["y"] + car["vy"] * 0.35
+    # flankers aim to the side of the player first
+    if cop["flank"] != 0 and math.hypot(aim_x - cop["x"], aim_y - cop["y"]) > 260:
+        aim_x += -math.sin(car["angle"]) * cop["flank"]
+        aim_y += math.cos(car["angle"]) * cop["flank"]
+    wanted = math.atan2(aim_y - cop["y"], aim_x - cop["x"])    # the direction we want to go
+    diff = angle_diff(wanted, cop["angle"])                    # how far we must turn
+    cop["last_diff"] = diff
+    if cop["reverse_time"] > 0:                                # backing up
+        cop["reverse_time"] -= dt
+        return cop["avoid_dir"]
+    if cop["avoid_time"] > 0:                                  # turning away from a wall
+        cop["avoid_time"] -= dt
+        return cop["avoid_dir"]
+    return clamp(diff * 2.5, -1.0, 1.0)
+
+
+def spawn_cop():
+    """Add a police car far away, driving toward the player."""
+    point = random_road_point(1300, 1700)
+    if point is None:
+        return
+    kind = "cruiser"
+    swats = len([c for c in cops if c["kind"] == "swat" and not c["dead"]])
+    if stars() >= 3 and swats < stars() - 2 and random.random() < 0.3:
+        kind = "swat"
+    angle = math.atan2(car["y"] - point[1], car["x"] - point[0])
+    cop = make_vehicle(point[0], point[1], angle, kind)
+    cop["vx"] = math.cos(angle) * 300
+    cop["vy"] = math.sin(angle) * 300
+    cop["flank"] = random.choice([-1, 0, 0, 1]) * random.uniform(60, 130)
+    cop["speed_factor"] = random.uniform(0.9, 1.03)
+    cops.append(cop)
+
+
+def update_cops(dt):
+    """Drive every police car."""
+    cruise = cruise_speed()
+    for cop in cops:
+        # >>> NEW IN CLASS 5
+        if cop["dead"]:                                        # a wreck rolls to a stop and burns
+            drive(cop, dt, 0, 0, False)
+            cop["burn_time"] += dt
+            # >>> NEW IN CLASS 5
+            continue
+        steer = cop_steer(cop, dt)
+        target = (cruise * cop["speed_factor"] + stars() * 18) * cop["stats"]["speed"]
+        if cop["reverse_time"] > 0:
+            target = -230
+        drive(cop, dt, steer, target, False)
+        # stuck? If it is almost stopped for a whole second, back up for a moment
+        if math.hypot(cop["vx"], cop["vy"]) < 45 and cop["reverse_time"] <= 0:
+            cop["stuck_time"] += dt
+            if cop["stuck_time"] > 1.0:
+                cop["reverse_time"] = 0.8
+                cop["stuck_time"] = 0.0
+                cop["avoid_dir"] = random.choice([-1, 1])
+        else:
+            cop["stuck_time"] = 0.0
+    # throw away cops that are very far away or burnt out (another list comprehension)
+    cops[:] = [c for c in cops
+               if math.hypot(c["x"] - car["x"], c["y"] - car["y"]) < 2600 and c["burn_time"] < 12]
+
+
+def spawn_cops(dt):
+    """Every so often, send a new cop (more cops when the wanted level is higher)."""
+    game["spawn_time"] -= dt
+    live = len([c for c in cops if not c["dead"]])
+    if game["spawn_time"] <= 0 and live < 2 + 2 * stars():
+        spawn_cop()
+        game["spawn_time"] = 0.8
+
+
+def update_coins():
+    """Pick up coins that are close; keep about 10 coins on the roads."""
+    for coin in coins[:]:                                      # [:] = loop over a COPY of the list
+        dist = math.hypot(coin["x"] - car["x"], coin["y"] - car["y"])
+        if dist < 50:
+            coins.remove(coin)
+            game["cash"] += 10
+            game["bonus"] += 5
+        elif dist > 2200:
+            coins.remove(coin)
+    if len(coins) < 10:
+        point = random_road_point(500, 1500)
+        if point is not None:
+            coins.append({"x": point[0], "y": point[1], "phase": random.uniform(0, 6)})
+
+
+def handle_wrecks():
+    """Cops with no health left become burning wrecks (and give you points)."""
+    for cop in cops:
+        if cop["hp"] <= 0 and not cop["dead"]:
+            cop["dead"] = True
+            cop["hp"] = 0
+            game["kills"] += 1
+            game["bonus"] += 100 if cop["kind"] == "cruiser" else 250
+            game["cash"] += 25 if cop["kind"] == "cruiser" else 60
 def handle_collisions():
     """Crashes: cars against buildings (and cars against cars)."""
     for v in everyone():
         impact, hit_x, hit_y = collide_with_buildings(v)
         if impact > 120:
             v["hp"] -= impact * 0.03 * v["stats"]["armour"]
+        # >>> NEW IN CLASS 5
+        if impact > 60 and v is not car:                  # a cop hit a wall: turn away from it
+            v["avoid_time"] = 0.6
+            v["avoid_dir"] = 1 if v["last_diff"] >= 0 else -1
+    # cars against cars: check every pair once
+    vehicles = everyone()
+    for i in range(len(vehicles)):
+        for j in range(i + 1, len(vehicles)):
+            a, b = vehicles[i], vehicles[j]
+            if abs(a["x"] - b["x"]) > 80 or abs(a["y"] - b["y"]) > 80:
+                continue                                   # too far apart to touch
+            impact = collide_vehicles(a, b)
+            if impact > 90:
+                # the heavier the OTHER car, the more damage you take
+                a["hp"] -= impact * 0.045 * b["stats"]["mass"] * a["stats"]["armour"]
+                b["hp"] -= impact * 0.045 * a["stats"]["mass"] * b["stats"]["armour"]
 
 
 def update_play(dt, keys):
     """One step of the real game."""
     game["time"] += dt
     update_player(dt, keys)
+    # >>> NEW IN CLASS 5
+    update_cops(dt)
+    spawn_cops(dt)
+    update_coins()
     handle_collisions()
-    # >>> NEW IN CLASS 4
+    # >>> NEW IN CLASS 5
+    handle_wrecks()
     for v in everyone():
         add_tire_marks(v)
     if car["hp"] <= 0:                                   # game over!
@@ -612,7 +818,6 @@ def update(dt, keys):
     """Everything that changes in one frame."""
     if game["state"] == "play":
         update_play(dt, keys)
-    # >>> NEW IN CLASS 4
     update_skids(dt)
     update_camera(dt)
 
@@ -652,10 +857,4 @@ while running:
 pygame.quit()
 
 
-# ====================================================================
-# CLASS 4 CHALLENGES - try these before the next class!
-#   1. Change ISO_X, ISO_Y and ISO_Z. What do they do to the picture?
-#   2. Change the height of the cars ("height" in CAR_TYPES).
-#   3. Turn windows=True off in draw_building().
-#   4. Comment out things.sort(...). What goes wrong? Why?
-# ====================================================================
+
