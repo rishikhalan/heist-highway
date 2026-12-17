@@ -16,9 +16,6 @@ import random
 
 import pygame
 
-# ======================================================================
-# 1. SETTINGS  (numbers you can change to tweak the game)
-# ======================================================================
 WIDTH, HEIGHT = 1000, 700      # window size in pixels
 FPS = 60                       # frames per second
 
@@ -52,9 +49,12 @@ ISO_X = 0.375
 ISO_Y = 0.1875
 ISO_Z = 0.5
 
-# ======================================================================
-# 2. SETUP  (start pygame and make the window)
-# ======================================================================
+BULLET_SPEED = 1500            # how fast bullets fly
+BULLET_LIFE = 0.9              # seconds before a bullet disappears
+
+
+# SETUP
+
 pygame.init()
 screen = pygame.display.set_mode((WIDTH, HEIGHT))
 pygame.display.set_caption("Escape Road")
@@ -64,9 +64,9 @@ small_font = pygame.font.SysFont("couriernew,courier,monospace", 18, bold=True)
 big_font = pygame.font.SysFont("couriernew,courier,monospace", 64, bold=True)
 
 
-# ======================================================================
-# 3. HELPER FUNCTIONS  (small tools used everywhere)
-# ======================================================================
+
+#HELPER FUNCTIONS  
+
 def draw_text(text, text_font, color, x, y, center=False):
     """Write some text on the screen."""
     image = text_font.render(text, True, color)
@@ -108,10 +108,7 @@ def shade(color, factor):
             min(255, int(color[2] * factor)))
 
 
-# ======================================================================
-# 4. VEHICLES  (every car is just a dictionary!)
-# ======================================================================
-# The "recipe" for each kind of car: size, weight, health, handling...
+# VEHICLES
 CAR_TYPES = {
     "street": {
         "name": "STREET RACER", "desc": "Balanced all-rounder.",
@@ -119,6 +116,7 @@ CAR_TYPES = {
         "radius": 27, "mass": 1.0, "hp": 100, "armour": 0.8,
         "color": (240, 196, 50), "glass": (44, 58, 86),
         "turn": 2.8, "grip": 7.0, "speed": 1.0,
+        "gun_damage" : 8, 'fire_delay' : 0.16
     },
     # >>> NEW IN CLASS 5
     "cruiser": {
@@ -161,6 +159,8 @@ def make_vehicle(x, y, angle, kind):
         "reverse_time": 0.0,         # cops: backing up
         "stuck_time": 0.0,           # cops: how long the cop has been stuck
         "last_diff": 0.0,
+        "aim" : angle, 
+        'hit_flash' : 0.0
     }
     return vehicle
 
@@ -224,9 +224,7 @@ def drive(v, dt, steer, target, handbrake):
     v["y"] += v["vy"] * dt
 
 
-# ======================================================================
-# 5. GAME DATA  (the lists and dictionaries that hold the game)
-# ======================================================================
+# Game data
 game = {"state": "play", "car_type": "street"}   # everything about this run
 car = make_vehicle(380, -48, math.pi, "street")  # the player's car
 camera = {"x": 380.0, "y": -48.0}               # where the camera is looking
@@ -240,10 +238,12 @@ blocks = {}                                     # city blocks we already built
 cops = []                                       # the police cars
 coins = []                                      # coins lying on the road
 
+bullets = []                                    # bullets in the air
+particles = []                                  # smoke, sparks and fire
+sprite_cache = {}                               # little circle pictures, made once
 
-# ======================================================================
-# 6. THE CITY  (buildings are made on demand, as the car drives)
-# ======================================================================
+
+#THE CITY  
 def make_block(i, j):
     """Build the 4 buildings of city block (i, j). Same i, j = same buildings."""
     rnd = random.Random((i * 73856093) ^ (j * 19349663))   # a "seeded" random maker
@@ -304,9 +304,8 @@ def blocks_in_view(reach):
     return result
 
 
-# ======================================================================
-# 7. COLLISIONS
-# ======================================================================
+#COLLISIONS
+
 def collide_with_buildings(v):
     """
     Push vehicle v out of any building it touches.
@@ -384,6 +383,13 @@ def project(x, y, z=0):
     sy = ((x + y - (camera["x"] + camera["y"])) * ISO_Y - z * ISO_Z) * camera["zoom"]
     return (sx + WIDTH / 2 + camera["shift_x"], sy + HEIGHT / 2 + camera["shift_y"])
 
+def unproject(sx, sy):
+    
+    u = (sx - WIDTH / 2 - camera["shift_x"]) / (ISO_X * camera["zoom"])    # u = dx - dy
+    v = (sy - HEIGHT / 2 - camera["shift_y"]) / (ISO_Y * camera["zoom"])   # v = dx + dy
+    return (camera["x"] + (u + v) / 2, camera["y"] + (v - u) / 2)
+
+
 
 # ---------------- the ground ----------------
 def draw_quad(color, x0, y0, x1, y1, z=0):
@@ -424,6 +430,10 @@ def add_tire_marks(v):
         if v["last_skid"] is not None:
             for old, new in zip(v["last_skid"], wheels):
                 skids.append({"x1": old[0], "y1": old[1], "x2": new[0], "y2": new[1], "life": 6.0})
+        for wheel in wheels:
+            if random.random() < 0.6:                  # a puff of tyre smoke
+                add_particle("smoke", wheel[0], wheel[1], 4, random.uniform(-25, 25),
+                             random.uniform(-25, 25), random.uniform(25, 55), 0.8, 7)
         v["last_skid"] = wheels
     else:
         v["last_skid"] = None
@@ -518,7 +528,11 @@ def draw_vehicle(v):
             on = (phase + k) % 2 == 0
             light = ((255, 50, 50) if k == 0 else (60, 110, 255)) if on else (70, 70, 80)
             draw_box(lx, ly, v["angle"], 8, width * 0.34, top, 4, light)
-
+    if "gun_damage" in stats and not v.get("dead"):               # the roof gun follows the mouse
+        top = 5 + stats["height"] + stats["cab_height"]
+        ca, sa = math.cos(v["aim"]), math.sin(v["aim"])
+        draw_box(cx, cy, v["aim"], 10, 10, top, 4, (46, 48, 56))
+        draw_box(cx + ca * 11, cy + sa * 11, v["aim"], 22, 4, top + 1, 3, (30, 32, 38))   
 
 # ---------------- buildings ----------------
 def draw_building(b):
@@ -540,7 +554,34 @@ def draw_coin(coin):
     pygame.draw.circle(screen, (190, 140, 20), (cx, cy), 9, 2)
     pygame.draw.circle(screen, (255, 235, 140), (cx - 2, cy - 2), 3)
 
-
+def get_sprite(kind, radius):
+    """A small round picture for smoke / fire. It is made once, then reused."""
+    key = (kind, radius)
+    if key not in sprite_cache:
+        color = {"smoke": (236, 236, 240), "dark": (52, 52, 58), "fire": (255, 156, 48)}[kind]
+        picture = pygame.Surface((2 * radius, 2 * radius), pygame.SRCALPHA)
+        pygame.draw.circle(picture, color + (255,), (radius, radius), radius)
+        sprite_cache[key] = picture
+    return sprite_cache[key]
+def draw_particles():
+    for p in particles:
+        t = p["age"] / p["life"]                         # 0 = just born, 1 = about to disappear
+        sx, sy = project(p["x"], p["y"], p["z"])
+        if p["kind"] == "spark":
+            tail = project(p["x"] - p["vx"] * 0.04, p["y"] - p["vy"] * 0.04, p["z"] - p["vz"] * 0.04)
+            pygame.draw.line(screen, (255, int(235 - 120 * t), int(120 - 100 * t)), (sx, sy), tail, 2)
+        else:
+            grow = -0.3 if p["kind"] == "fire" else 1.6
+            radius = max(2, int(p["size"] * (1 + grow * t)))
+            picture = get_sprite(p["kind"], radius)
+            picture.set_alpha(int(255 * (1 - t) * (0.9 if p["kind"] == "fire" else 0.55)))
+            screen.blit(picture, (sx - radius, sy - radius))
+def draw_bullets():
+    for b in bullets:
+        head = project(b["x"], b["y"], 14)
+        tail = project(b["x"] - b["vx"] * 0.035, b["y"] - b["vy"] * 0.035, 14)
+        pygame.draw.line(screen, (255, 150, 40), tail, head, 4)
+        pygame.draw.line(screen, (255, 240, 170), tail, head, 2)
 # ---------------- putting the picture together ----------------
 def depth_of(thing):
     """The number we sort by: the first item of (depth, kind, thing)."""
@@ -601,6 +642,13 @@ def draw_hud():
         star_color = GOLD if k < stars() else (70, 70, 82)
         pygame.draw.circle(screen, star_color, (WIDTH // 2 - 100 + k * 50, 36), 17)
         pygame.draw.circle(screen, (40, 40, 50), (WIDTH // 2 - 100 + k * 50, 36), 17, 3)
+    if game["state"] == "play":
+        mx, my = pygame.mouse.get_pos()                    # the crosshair
+        pygame.draw.circle(screen, RED, (mx, my), 14, 2)
+        pygame.draw.line(screen, RED, (mx - 22, my), (mx - 8, my), 2)
+        pygame.draw.line(screen, RED, (mx + 8, my), (mx + 22, my), 2)
+        pygame.draw.line(screen, RED, (mx, my - 22), (mx, my - 8), 2)
+        pygame.draw.line(screen, RED, (mx, my + 8), (mx, my + 22), 2)    
     if game["state"] == "dead":
         draw_overlay([("CRASHED!", big_font, RED),
                       ("Score: " + str(score()) + "     Best: " + str(game["best"]), font, WHITE),
@@ -631,6 +679,10 @@ def reset_game():
     game["cash"] = 0
     game["kills"] = 0
     game["spawn_time"] = 1.0                       # countdown to the next cop
+    bullets.clear()
+    particles.clear()
+    game["fire_time"] = 0.0
+    game["flash"] = 0.0
 
 
 def update_player(dt, keys):
@@ -772,6 +824,8 @@ def handle_wrecks():
             game["kills"] += 1
             game["bonus"] += 100 if cop["kind"] == "cruiser" else 250
             game["cash"] += 25 if cop["kind"] == "cruiser" else 60
+            explode(cop["x"], cop["y"], 1.0)
+
 def handle_collisions():
     """Crashes: cars against buildings (and cars against cars)."""
     for v in everyone():
@@ -794,6 +848,117 @@ def handle_collisions():
                 # the heavier the OTHER car, the more damage you take
                 a["hp"] -= impact * 0.045 * b["stats"]["mass"] * a["stats"]["armour"]
                 b["hp"] -= impact * 0.045 * a["stats"]["mass"] * b["stats"]["armour"]
+                impact_effects((a["x"] + b["x"]) / 2, (a["y"] + b["y"]) / 2, impact, a is car or b is car)
+
+#shooting
+def update_gun(dt, keys):
+    """Aim at the mouse. Shoot when the mouse button (or F) is pressed."""
+    mouse_x, mouse_y = pygame.mouse.get_pos()
+    target_x, target_y = unproject(mouse_x, mouse_y)          # the spot on the ground under the mouse
+    car["aim"] = math.atan2(target_y - car["y"], target_x - car["x"])
+    game["fire_time"] -= dt
+    if (pygame.mouse.get_pressed()[0] or keys[pygame.K_f]) and game["fire_time"] <= 0:
+        shoot()
+        game["fire_time"] = car["stats"]["fire_delay"]
+
+def shoot():
+    print("BULLET FIRED!")
+    """Fire one bullet from the nose of the gun."""
+    c, s = math.cos(car["aim"]), math.sin(car["aim"])
+    x = car["x"] + c * (car["stats"]["radius"] + 8)
+    y = car["y"] + s * (car["stats"]["radius"] + 8)
+    bullets.append({"x": x, "y": y, "vx": c * BULLET_SPEED, "vy": s * BULLET_SPEED,
+                    "life": BULLET_LIFE, "damage": car["stats"]["gun_damage"]})
+    emit_sparks(x, y, 2)                                       # a little muzzle flash
+
+
+def update_bullets(dt):
+    """Move the bullets. They only hurt POLICE cars. Buildings stop them."""
+    alive = []
+    for b in bullets:
+        hit = False
+        for step in range(2):                  # two small steps, so fast bullets cannot jump over things
+            b["x"] += b["vx"] * dt / 2
+            b["y"] += b["vy"] * dt / 2
+            for cop in cops:                   # 1) did it hit a police car?
+                if cop["dead"]:
+                    continue
+                if math.hypot(cop["x"] - b["x"], cop["y"] - b["y"]) < cop["stats"]["radius"] + 4:
+                    cop["hp"] -= b["damage"]
+                    cop["hit_flash"] = 0.08
+                    emit_sparks(b["x"], b["y"], 6)
+                    hit = True
+                    break
+            if hit:
+                break
+            i = math.floor((b["x"] - HALF_R) / BLOCK)       # 2) did it hit a building?
+            j = math.floor((b["y"] - HALF_R) / BLOCK)
+            for building in get_block(i, j):
+                if (building["x0"] <= b["x"] <= building["x1"]
+                        and building["y0"] <= b["y"] <= building["y1"]):
+                    bullet_smoke(b["x"], b["y"])
+                    hit = True
+                    break
+            if hit:
+                break
+        b["life"] -= dt
+        if not hit and b["life"] > 0:
+            alive.append(b)
+    bullets[:] = alive
+
+# ---------------- smoke, sparks and fire ----------------
+def add_particle(kind, x, y, z, vx, vy, vz, life, size):
+    """Make one particle (a tiny thing that moves for a short time, then disappears)."""
+    if len(particles) > 380:
+        del particles[:40]
+    particles.append({"kind": kind, "x": x, "y": y, "z": z, "vx": vx, "vy": vy, "vz": vz,
+                      "age": 0.0, "life": life, "size": size})
+def emit_sparks(x, y, count):
+    for k in range(int(count)):
+        angle = random.uniform(0, 2 * math.pi)
+        speed = random.uniform(120, 420)
+        add_particle("spark", x, y, 10, math.cos(angle) * speed, math.sin(angle) * speed,
+                     random.uniform(100, 320), random.uniform(0.25, 0.55), 2)
+def emit_fire(x, y, count):
+    for k in range(count):
+        add_particle("fire", x + random.uniform(-14, 14), y + random.uniform(-14, 14), 12,
+                     random.uniform(-15, 15), random.uniform(-15, 15),
+                     random.uniform(70, 130), random.uniform(0.35, 0.6), 9)
+        add_particle("dark", x + random.uniform(-10, 10), y + random.uniform(-10, 10), 18,
+                     random.uniform(-25, 25), random.uniform(-25, 25),
+                     random.uniform(50, 100), random.uniform(1.0, 1.7), 9)
+
+def explode(x, y, size):
+    emit_fire(x, y, int(10 * size))
+    emit_sparks(x, y, 18 * size)
+
+def bullet_smoke(x, y):
+    """A bullet hit a building: grey puffs rise up, plus some sparks."""
+    for k in range(6):
+        add_particle("smoke", x + random.uniform(-6, 6), y + random.uniform(-6, 6),
+                     random.uniform(8, 30), random.uniform(-20, 20), random.uniform(-20, 20),
+                     random.uniform(30, 70), random.uniform(0.7, 1.1), random.randint(5, 8))
+    emit_sparks(x, y, 5)
+
+def impact_effects(x, y, impact, player_involved):
+    """Sparks when cars crash. The screen flashes red when the player is hit."""
+    emit_sparks(x, y, min(16, impact / 28))
+    if player_involved:
+        game["flash"] = 0.25
+def update_particles(dt):
+    for p in particles:
+        p["x"] += p["vx"] * dt
+        p["y"] += p["vy"] * dt
+        p["z"] += p["vz"] * dt
+        p["age"] += dt
+        if p["kind"] == "spark":
+            p["vz"] -= 700 * dt                      # gravity pulls sparks down...
+            if p["z"] < 0:                           # ...and they bounce on the ground
+                p["z"] = 0
+                p["vz"] = -p["vz"] * 0.3
+    particles[:] = [p for p in particles if p["age"] < p["life"]]
+    game["flash"] = max(0.0, game["flash"] - dt)
+
 
 
 def update_play(dt, keys):
@@ -805,13 +970,17 @@ def update_play(dt, keys):
     spawn_cops(dt)
     update_coins()
     handle_collisions()
-    # >>> NEW IN CLASS 5
+    update_gun(dt, keys)
+    update_bullets(dt)
+    handle_collisions()
     handle_wrecks()
     for v in everyone():
         add_tire_marks(v)
     if car["hp"] <= 0:                                   # game over!
         game["state"] = "dead"
         game["best"] = max(game["best"], score())
+        explode(car["x"], car["y"], 1.6)
+    
 
 
 def update(dt, keys):
@@ -819,12 +988,20 @@ def update(dt, keys):
     if game["state"] == "play":
         update_play(dt, keys)
     update_skids(dt)
+    update_particles(dt)
     update_camera(dt)
+
 
 
 def draw():
     """Draw one picture of the game."""
     draw_world()
+    if game["flash"] > 0:                                # the screen flashes red when you crash
+        tint = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
+        tint.fill((255, 40, 40, 40))
+        screen.blit(tint, (0, 0))
+    draw_particles()  # Draw sparks and firing effects
+    draw_bullets()    # Draw bullets
     draw_hud()
     pygame.display.flip()                                # show the finished picture
 

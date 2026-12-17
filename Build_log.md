@@ -1,5 +1,4 @@
-V1
-V1 contains an infinite map, drawn cars, difficulty levels, and a Police AI.  
+
 ## DAY 1
 
 When we wanted to make Heist Highway playable on a webpage to collect user feedback, we used ChatGPT to find out ways to do this. We installed Pygbag, generated the necessary web files, and troubleshooted several technical problems, including SSL certificate verification errors, Python compatibility considerations and local server port conflicts. It still doesn't work though😅. 
@@ -45,3 +44,13 @@ We then opened `http://localhost:8000` in Chrome and refreshed the page.
 
 Instead of the grey screen, Heist Highway loaded successfully in the browser. After all the errors and troubleshooting from the previous day, we finally had a working web version of our game.
 
+
+## Day 3
+
+We worked on adding a shooting mechanic to the game, allowing the player to fire bullets at police cars. First, we gave the player's car a gun and added settings to control how much damage each bullet would cause and how quickly the gun could fire.
+
+We then created a system to make the gun aim towards the mouse cursor, so the player could choose where to shoot. We also added the option to fire using the F key or the left mouse button.
+
+Next, we programmed the bullets to travel across the map. They can damage police cars when they hit them, while buildings block their path. We also added sparks and small firing effects to make shooting feel more satisfying.
+
+However, we discovered that the bullets weren't appearing on screen because, although the code could create and move them, the game wasn't actually drawing them. We fixed this by adding the missing drawing functions, allowing both the bullets and their firing effects to appear properly.
