@@ -7,7 +7,7 @@ import pygame
 
 pygame.mixer.init()
 
-pygame.mixer.music.load("bgmusic1.mp3")
+pygame.mixer.music.load("bgmusic1.ogg")
 pygame.mixer.music.set_volume(0.4)
 pygame.mixer.music.play(-1)
  
