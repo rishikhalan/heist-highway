@@ -2,7 +2,7 @@
 
 import math
 import random
-
+import asyncio
 import pygame
 
 pygame.mixer.init()
@@ -1493,56 +1493,84 @@ def draw():
     pygame.display.flip()                                # show the finished picture
 
 
- 
-# 10. EVENTS AND THE MAIN LOOP
- 
-  
+
 def handle_events():
     """Look at what the player did. Returns False when the game should stop."""
     for event in pygame.event.get():
         if event.type == pygame.QUIT:
             return False
+
         if event.type == pygame.KEYDOWN:
             if event.key == pygame.K_ESCAPE:
                 return False
+
             go = event.key in (pygame.K_SPACE, pygame.K_RETURN)
             state = game["state"]
+
             if state == "menu" and go:
                 game["state"] = "story"
                 game["story_time"] = 0.0
+
             elif state == "story" and go:
                 if game["story_time"] * 40 < STORY_LETTERS:
-                    game["story_time"] = 1000.0          # show the whole story at once
+                    game["story_time"] = 1000.0
                 else:
                     game["state"] = "select"
+
             elif state == "select":
                 if event.key in (pygame.K_LEFT, pygame.K_a):
                     game["select"] = (game["select"] - 1) % len(CAR_ORDER)
+
                 elif event.key in (pygame.K_RIGHT, pygame.K_d):
                     game["select"] = (game["select"] + 1) % len(CAR_ORDER)
+
                 elif pygame.K_1 <= event.key < pygame.K_1 + len(CAR_ORDER):
                     game["select"] = event.key - pygame.K_1
+
                 elif go:
-                    start_game(True)                     # start WITH the bank cutscene
+                    start_game(True)
+
             elif state == "intro" and go:
-                finish_intro()                           # skip the cutscene
+                finish_intro()
+
             elif state == "dead":
                 if event.key == pygame.K_SPACE:
-                    start_game(False)                    # try again, straight into the chase
+                    start_game(False)
+
                 elif event.key == pygame.K_c:
                     game["state"] = "select"
+
     return True
 
 
-reset_game()                                             # get everything ready
-running = True
-while running:
-    dt = min(clock.tick(FPS) / 1000, 0.05)               # seconds since the last frame
-    running = handle_events()                            # 1. INPUT
-    keys = pygame.key.get_pressed()
-    update(dt, keys)                                     # 2. UPDATE
-    draw()                                               # 3. DRAW
+# Get everything ready
+reset_game()
 
-pygame.quit()
+
+# ASYNC GAME LOOP FOR PYGBAG
+async def game_loop():
+    running = True
+
+    while running:
+        dt = min(clock.tick(FPS) / 1000, 0.05)
+
+        # 1. INPUT
+        running = handle_events()
+        keys = pygame.key.get_pressed()
+
+        # 2. UPDATE
+        update(dt, keys)
+
+        # 3. DRAW
+        draw()
+
+        # Give the browser time to handle other tasks
+        await asyncio.sleep(0)
+
+    pygame.quit()
+
+
+# Start the game
+asyncio.run(game_loop())
 
 
