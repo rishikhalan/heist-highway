@@ -492,7 +492,7 @@ def draw_ground():
             gx1, gy1 = x1 - SIDEWALK, y1 - SIDEWALK
             draw_quad(grass_col, gx0, gy0, gx1, gy1)
             patch_rng = random.Random(i * 92821 + j * 68917 + 7)
-        for _ in range(18):
+            for _ in range(18):
                 px = patch_rng.uniform(gx0, gx1 - 35)
                 py = patch_rng.uniform(gy0, gy1 - 35)
                 w = patch_rng.uniform(12, 38)
