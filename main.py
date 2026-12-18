@@ -1,24 +1,18 @@
-"""
-ESCAPE ROAD  (no classes)  -  CLASS 7: STORY, MENUS, CAR SELECT AND SAVING  (the finished game)
-======================================================================
-New ideas today:
-  * game states as a state machine, a timeline cutscene, data-driven menus
-  * file handling with try / except (the best score is saved), a minimap
 
-Controls: SPACE / ENTER move through the menus.  LEFT / RIGHT / 1-4 choose a car.  C = change car after a crash.
-Run:      python class7_full_game.py
-
-Look for the comments that say  >>> NEW IN CLASS 7  - that is today's code.
-"""
 
 import math
 import random
 
 import pygame
 
-# ======================================================================
-# 1. SETTINGS  (numbers you can change to tweak the game)
-# ======================================================================
+pygame.mixer.init()
+
+pygame.mixer.music.load("bgmusic1.mp3")
+pygame.mixer.music.set_volume(0.4)
+pygame.mixer.music.play(-1)
+ 
+# 1. SETTINGS  
+ 
 WIDTH, HEIGHT = 1000, 700      # window size in pixels
 FPS = 60                       # frames per second
 
@@ -53,25 +47,24 @@ ISO_Y = 0.1875
 ISO_Z = 0.5
 BULLET_SPEED = 1500            # how fast bullets fly
 BULLET_LIFE = 0.9              # seconds before a bullet disappears
-# >>> NEW IN CLASS 7
-SAVE_FILE = "escape_road_best.txt"     # the best score is saved in this file
+  
+SAVE_FILE = "heist_highway_best.txt"     # the best score is saved in this file
 INTRO_LENGTH = 5.6                     # how long the bank cutscene lasts (seconds)
 
-# ======================================================================
-# 2. SETUP  (start pygame and make the window)
-# ======================================================================
+ 
+# 2. SETUP  
+ 
 pygame.init()
 screen = pygame.display.set_mode((WIDTH, HEIGHT))
-pygame.display.set_caption("Escape Road")
+pygame.display.set_caption("Heist Highway")
 clock = pygame.time.Clock()
 font = pygame.font.SysFont("couriernew,courier,monospace", 24, bold=True)
 small_font = pygame.font.SysFont("couriernew,courier,monospace", 18, bold=True)
 big_font = pygame.font.SysFont("couriernew,courier,monospace", 64, bold=True)
 
 
-# ======================================================================
-# 3. HELPER FUNCTIONS  (small tools used everywhere)
-# ======================================================================
+ 
+# 3. HELPER FUNCTIONS  
 def draw_text(text, text_font, color, x, y, center=False):
     """Write some text on the screen."""
     image = text_font.render(text, True, color)
@@ -111,7 +104,7 @@ def shade(color, factor):
     return (min(255, int(color[0] * factor)),
             min(255, int(color[1] * factor)),
             min(255, int(color[2] * factor)))
-# >>> NEW IN CLASS 7
+
 def load_best():
     """Read the best score from the save file (0 if there is no file yet)."""
     try:
@@ -127,12 +120,12 @@ def save_best(best):
         with open(SAVE_FILE, "w") as f:
             f.write(str(best))
     except OSError:
-        pass                      # if we cannot save, just carry on
+        pass       
 
 
-# ======================================================================
-# 4. VEHICLES  (every car is just a dictionary!)
-# ======================================================================
+ 
+# 4. VEHICLES  
+ 
 # The "recipe" for each kind of car: size, weight, health, handling...
 CAR_TYPES = {
     "street": {
@@ -157,7 +150,7 @@ CAR_TYPES = {
         "color": (38, 40, 48), "glass": (70, 82, 100),
         "turn": 1.9, "grip": 5.0, "speed": 0.82,
     },
-    # >>> NEW IN CLASS 7
+
     "gt": {
         "name": "BULLET GT", "desc": "Super fast, but fragile.",
         "length": 70, "width": 34, "height": 10, "cab_length": 26, "cab_height": 9,
@@ -269,10 +262,10 @@ def drive(v, dt, steer, target, handbrake):
     v["y"] += v["vy"] * dt
 
 
-# ======================================================================
+ 
 # 5. GAME DATA  (the lists and dictionaries that hold the game)
-# ======================================================================
-# >>> NEW IN CLASS 7
+ 
+  
 game = {"state": "menu", "car_type": "street", "best": load_best(), "select": 0,
         "story_time": 0.0, "intro_time": 0.0, "alarm": False, "cops_sent": False}
 car = make_vehicle(380, -48, math.pi, "street")  # the player's car
@@ -287,7 +280,7 @@ coins = []                                      # coins lying on the road
 bullets = []                                    # bullets in the air
 particles = []                                  # smoke, sparks and fire
 sprite_cache = {}                               # little circle pictures, made once
-# >>> NEW IN CLASS 7
+  
 robbers = []                                    # the crew in the opening cutscene
 STORY = [
     ("FIRST CITY BANK  -  11:58 PM", GOLD),
@@ -305,9 +298,9 @@ STORY_LETTERS = sum(len(text) for text, color in STORY)
 CAR_ORDER = ["street", "gt", "tank", "rally"]   # the cars you can choose from
 
 
-# ======================================================================
+ 
 # 6. THE CITY  (buildings are made on demand, as the car drives)
-# ======================================================================
+ 
 def make_block(i, j):
     """Build the 4 buildings of city block (i, j). Same i, j = same buildings."""
     rnd = random.Random((i * 73856093) ^ (j * 19349663))   # a "seeded" random maker
@@ -323,10 +316,9 @@ def make_block(i, j):
             depth = half - 44 - rnd.randint(0, 36)
             buildings.append({
                 "x0": x0, "y0": y0, "x1": x0 + width, "y1": y0 + depth,
-                "height": rnd.choice([50, 70, 90, 120, 160, 200]),
+                "height": rnd.choice([75, 95, 120, 145, 170, 195]),
                 "color": rnd.choice(BUILDING_COLORS),
             })
-    # >>> NEW IN CLASS 7
     if (i, j) == (0, -1):
         # the BANK: clear the land next to the road and build it there
         buildings = [b for b in buildings if b["y1"] < -380]
@@ -374,9 +366,9 @@ def blocks_in_view(reach):
     return result
 
 
-# ======================================================================
+ 
 # 7. COLLISIONS
-# ======================================================================
+ 
 def collide_with_buildings(v):
     """
     Push vehicle v out of any building it touches.
@@ -441,9 +433,9 @@ def collide_vehicles(a, b):
     return -closing                                    # the impact speed
 
 
-# ======================================================================
+ 
 # 8. DRAWING
-# ======================================================================
+ 
 def project(x, y, z=0):
     """
     Turn a world position (x, y, height z) into a window position.
@@ -465,20 +457,89 @@ def draw_quad(color, x0, y0, x1, y1, z=0):
     corners = [project(x0, y0, z), project(x1, y0, z), project(x1, y1, z), project(x0, y1, z)]
     pygame.draw.polygon(screen, color, corners)
 
+def draw_ground(): 
+    """Draw textured roads with double-yellow lines, lane dashes and zebra crossings."""
+    road_col = (54, 58, 67)
+    white_line = (235, 237, 232)
+    yellow_line = (248, 195, 55)
+    curb_col = (117, 123, 126)
+    grass_col = (105, 158, 78)
 
-def draw_ground():
-    """Roads, pavements, grass and a yellow line down every road (isometric view)."""
-    screen.fill(ROAD_COLOR)
-    for i, j in blocks_in_view(2000):
-        left = i * BLOCK + HALF_R
-        top = j * BLOCK + HALF_R
-        draw_quad(shade(ROAD_COLOR, 0.76), left - 4, top - 4, left + LOT + 4, top + LOT + 4)
-        draw_quad(SIDEWALK_COLOR, left, top, left + LOT, top + LOT)
-        draw_quad(GRASS_COLOR, left + SIDEWALK, top + SIDEWALK,
-                  left + LOT - SIDEWALK, top + LOT - SIDEWALK)
-        # a yellow line along the middle of the road next to this block
-        pygame.draw.line(screen, (232, 188, 40), project(i * BLOCK, top), project(i * BLOCK, top + LOT), 3)
-        pygame.draw.line(screen, (232, 188, 40), project(left, j * BLOCK), project(left + LOT, j * BLOCK), 3)
+    screen.fill(road_col)
+    rnd = random.Random(7)
+    for _ in range(950):
+        x, y = rnd.randrange(WIDTH), rnd.randrange(HEIGHT)
+        v = rnd.randrange(-8, 9)
+        col = (max(0, min(255, road_col[0] + v)),
+               max(0, min(255, road_col[1] + v)),
+               max(0, min(255, road_col[2] + v)))
+        screen.set_at((x, y), col)
+
+    first = math.floor((camera["x"] - 2400) / BLOCK)
+    last = math.floor((camera["x"] + 2400) / BLOCK)
+    first_y = math.floor((camera["y"] - 2400) / BLOCK)
+    last_y = math.floor((camera["y"] + 2400) / BLOCK)
+
+# City blocks: dark gutter, raised-looking pavement, grass and small patches.
+    for i in range(first - 1, last + 2):
+        for j in range(first_y - 1, last_y + 2):
+            x0, y0 = i * BLOCK + HALF_R, j * BLOCK + HALF_R
+            x1, y1 = x0 + LOT, y0 + LOT
+            draw_quad((38, 42, 49), x0 - 5, y0 - 5, x1 + 5, y1 + 5)
+            draw_quad(curb_col, x0, y0, x1, y1)
+            draw_quad((207, 210, 207), x0 + 4, y0 + 4, x1 - 4, y1 - 4)
+            gx0, gy0 = x0 + SIDEWALK, y0 + SIDEWALK
+            gx1, gy1 = x1 - SIDEWALK, y1 - SIDEWALK
+            draw_quad(grass_col, gx0, gy0, gx1, gy1)
+            patch_rng = random.Random(i * 92821 + j * 68917 + 7)
+        for _ in range(18):
+                px = patch_rng.uniform(gx0, gx1 - 35)
+                py = patch_rng.uniform(gy0, gy1 - 35)
+                w = patch_rng.uniform(12, 38)
+                d = patch_rng.uniform(12, 38)
+                shade_amt = patch_rng.uniform(0.91, 1.08)
+                patch = tuple(max(0, min(255, int(c * shade_amt))) for c in grass_col)
+                draw_quad(patch, px, py, px + w, py + d)
+# Mark each road segment between two intersections.
+    def road_segment(axis, fixed, begin, finish): 
+        def mark(a0, a1, b0, b1, color):
+            if axis == "x":
+                draw_quad(color, a0, fixed + b0, a1, fixed + b1)
+            else:
+                draw_quad(color, fixed + b0, a0, fixed + b1, a1)
+
+        # Solid white road-edge lines.
+        for side in (-1, 1):
+            offset = side * (HALF_R - 13)
+            mark(begin + 4, finish - 4, offset - 2, offset + 2, white_line)
+
+        # Double yellow centre lines.
+        mark(begin + 58, finish - 58, -6, -2, yellow_line)
+        mark(begin + 58, finish - 58, 2, 6, yellow_line)
+# Dashed white lane dividers.
+        for side in (-1, 1):
+            pos = begin + 65
+            while pos + 34 < finish - 55:
+                lane_offset = side * 65
+                mark(pos, pos + 34, lane_offset - 2, lane_offset + 2, white_line)
+                pos += 64
+
+        # Zebra crossing bars near both ends of the road segment.
+        for a0 in (begin + 8, finish - 44):
+            a1 = a0 + 36
+            for stripe in range(-4, 5):
+                offset = stripe * 26
+                mark(a0, a1, offset - 6, offset + 6, white_line)
+
+    for road_y in range(first_y - 1, last_y + 2):
+        for road_x in range(first - 1, last + 1):
+            begin = road_x * BLOCK + HALF_R
+            road_segment("x", road_y * BLOCK, begin, begin + LOT)
+
+    for road_x in range(first - 1, last + 2):
+        for road_y in range(first_y - 1, last_y + 1):
+            begin = road_y * BLOCK + HALF_R
+            road_segment("y", road_x * BLOCK, begin, begin + LOT)
 
 
 def draw_skids():
@@ -604,11 +665,23 @@ def draw_vehicle(v):
 
 # ---------------- buildings ----------------
 def draw_building(b):
-    """A building is a tall box with windows, and an air-conditioner on the roof."""
+    #Draw a colourful city building with  grid of windows and rooftop details
     cx, cy = (b["x0"] + b["x1"]) / 2, (b["y0"] + b["y1"]) / 2
-    draw_box(cx, cy, 0, b["x1"] - b["x0"], b["y1"] - b["y0"], 0, b["height"], b["color"], windows=True)
-    draw_box(cx, cy, 0, 30, 30, b["height"], 10, (84, 86, 94))
-    # >>> NEW IN CLASS 7
+    width = b["x1"] - b["x0"]
+    depth = b["y1"] - b["y0"]
+    height = b["height"]
+    # Main tower: draw_box creates the two visible walls and the flat roof.
+    draw_box(cx, cy, 0, width, depth, 0, height, b["color"], windows=True)
+
+    # Small raised roof border and rooftop equipment make the buildings feel detailed.
+    draw_box(cx, cy, 0, width * 0.82, depth * 0.82, height, 5, shade(b["color"], 0.88))
+    draw_box(cx - width * 0.18, cy - depth * 0.12, 0, 30, 24, height + 5, 9, (225, 228, 232))
+    draw_box(cx + width * 0.16, cy + depth * 0.12, 0, 22, 20, height + 5, 7, (150, 158, 168))
+
+    # A few buildings get a contrasting rooftop cap.
+    if height > 150:
+        draw_box(cx, cy, 0, width * 0.42, depth * 0.42, height + 5, 8,
+                 shade(b["color"], 1.18))
     if b.get("bank"):
         draw_bank_extras(b)
 
@@ -714,7 +787,7 @@ def draw_world():
     things.append((car["x"] + car["y"], "vehicle", car))
     for cop in cops:
         things.append((cop["x"] + cop["y"], "vehicle", cop))
-    # >>> NEW IN CLASS 7
+      
     if game["state"] == "intro":
         for r in robbers:
             if r["running"]:
@@ -724,7 +797,7 @@ def draw_world():
     for key, kind, thing in things:
         if kind == "building":
             draw_building(thing)
-        # >>> NEW IN CLASS 7
+          
         elif kind == "robber":
             draw_robber(thing)
         else:
@@ -755,6 +828,12 @@ def draw_hud():
     color = (80, 210, 90) if health > 0.5 else (240, 190, 50) if health > 0.25 else (230, 60, 60)
     draw_bar(16, 16, 224, 26, health, color)
     draw_text(car["stats"]["name"], small_font, WHITE, 16, 48)
+        # Background rectangle behind SCORE and CASH
+    hud_box = pygame.Surface((205, 75), pygame.SRCALPHA)
+    hud_box.fill((0, 0, 0, 150))
+    screen.blit(hud_box, (WIDTH - 230, 5))
+
+    # SCORE and CASH text
     draw_text("SCORE " + str(score()), font, GOLD, WIDTH - 220, 16)
     draw_text("CASH $" + str(game["cash"]), font, GREEN, WIDTH - 220, 48)
     for k in range(5):                                     # the wanted stars
@@ -768,11 +847,11 @@ def draw_hud():
         pygame.draw.line(screen, RED, (mx + 8, my), (mx + 22, my), 2)
         pygame.draw.line(screen, RED, (mx, my - 22), (mx, my - 8), 2)
         pygame.draw.line(screen, RED, (mx, my + 8), (mx, my + 22), 2)
-    # >>> NEW IN CLASS 7
+      
     kmh = int(abs(forward_speed(car)) * 0.25)
     draw_text(str(kmh) + " km/h", font, WHITE, 16, HEIGHT - 44)
     draw_minimap()
-    # >>> NEW IN CLASS 7
+      
     if game["state"] == "dead":
         draw_overlay([("BUSTED!", big_font, RED),
                       ("Score: " + str(score()) + "     Cops wrecked: " + str(game["kills"]), font, WHITE),
@@ -781,7 +860,7 @@ def draw_hud():
                       ("Press C to choose a different car", small_font, GREY)])
 
 
-# >>> NEW IN CLASS 7
+  
 def minimap_point(box, wx, wy):
     """Where a world position is on the little map."""
     dx, dy = wx - car["x"], wy - car["y"]
@@ -812,9 +891,9 @@ def draw_minimap():
     pygame.draw.rect(screen, WHITE, box, 3, border_radius=8)
 
 
-# ======================================================================
+ 
 # 9. GAME LOGIC  (what changes from frame to frame)
-# ======================================================================
+ 
 def cruise_speed():
     """The speed the player's car drives at all by itself."""
     return min(MAX_CRUISE, CRUISE_SPEED + game["time"] * SPEED_RAMP)
@@ -838,7 +917,7 @@ def reset_game():
     particles.clear()
     game["fire_time"] = 0.0
     game["flash"] = 0.0
-    # >>> NEW IN CLASS 7
+      
     game["alarm"] = False
     game["cops_sent"] = False
     robbers.clear()
@@ -874,7 +953,7 @@ def update_camera(dt):
     """The camera glides after the car (and looks a little bit ahead)."""
     target_x = car["x"] + car["vx"] * 0.30
     target_y = car["y"] + car["vy"] * 0.30
-    # >>> NEW IN CLASS 7
+      
     if game["state"] == "intro":
         target_x, target_y = 380, -135                 # during the cutscene: look at the bank
     follow = min(1.0, 5 * dt)
@@ -887,28 +966,65 @@ def everyone():
     return [car] + cops
 
 
-def stars():
+def stars():#>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>.
     """The wanted level (1 to 5): it goes up as time passes and cops are wrecked."""
-    return min(5, 1 + int((game["time"] + game["kills"] * 6) // 20))
+    return min(5, 1 + int((game["time"] + game["kills"] * 6) // 12))
+
+# ---------------- Improved police AI ----------------
+def building_ahead(cop, angle, distance):
+    """Check a series of points ahead, with room for the car's body."""
+    radius = cop["stats"]["radius"] + 15
+    for d in range(25, int(distance) + 1, 25):
+        x = cop["x"] + math.cos(angle) * d
+        y = cop["y"] + math.sin(angle) * d
+        i = math.floor((x - HALF_R) / BLOCK)
+        j = math.floor((y - HALF_R) / BLOCK)
+        for a in (i, i + 1):
+            for b in (j, j + 1):
+                for building in get_block(a, b):
+                    if (building["x0"] - radius < x < building["x1"] + radius
+                            and building["y0"] - radius < y < building["y1"] + radius):
+                        return True
+    return False
 
 
 def cop_steer(cop, dt):
-    """Decide how much the cop should turn: -1 (left) ... +1 (right)."""
-    # aim at where the player WILL be: position + velocity * 0.35
+    """Chase the player, using virtual sensors to avoid buildings."""
     aim_x = car["x"] + car["vx"] * 0.35
     aim_y = car["y"] + car["vy"] * 0.35
-    # flankers aim to the side of the player first
-    if cop["flank"] != 0 and math.hypot(aim_x - cop["x"], aim_y - cop["y"]) > 260:
-        aim_x += -math.sin(car["angle"]) * cop["flank"]
-        aim_y += math.cos(car["angle"]) * cop["flank"]
-    wanted = math.atan2(aim_y - cop["y"], aim_x - cop["x"])    # the direction we want to go
-    diff = angle_diff(wanted, cop["angle"])                    # how far we must turn
+    wanted = math.atan2(aim_y - cop["y"], aim_x - cop["x"])
+    diff = angle_diff(wanted, cop["angle"])
     cop["last_diff"] = diff
-    if cop["reverse_time"] > 0:                                # backing up
-        cop["reverse_time"] -= dt
+
+    if cop["reverse_time"] > 0:
+        cop["reverse_time"] = max(0, cop["reverse_time"] - dt)
+        return -cop["avoid_dir"]  # steering is reversed when backing up
+
+    if cop["avoid_time"] > 0:
+        cop["avoid_time"] = max(0, cop["avoid_time"] - dt)
         return cop["avoid_dir"]
-    if cop["avoid_time"] > 0:                                  # turning away from a wall
-        cop["avoid_time"] -= dt
+    speed = math.hypot(cop["vx"], cop["vy"])
+    distance = max(180, speed * 0.7, speed * speed / (2 * BRAKE) + 80)
+    front = building_ahead(cop, cop["angle"], distance)
+    # Also check the intended turn, not just the current heading.
+    turn = clamp(diff, -math.pi / 4, math.pi / 4)
+    blocked_turn = building_ahead(cop, cop["angle"] + turn, 180)
+    if front or blocked_turn:
+        left = building_ahead(cop, cop["angle"] - math.pi / 4, 220)
+        right = building_ahead(cop, cop["angle"] + math.pi / 4, 220)
+        if not left and right:
+            cop["avoid_dir"] = -1
+        elif left and not right:
+            cop["avoid_dir"] = 1
+        elif not left and not right:
+            cop["avoid_dir"] = -1 if diff < 0 else 1
+        else:
+            cop["avoid_dir"] = random.choice([-1, 1])
+            cop["reverse_time"] = 0.8
+            cop["avoid_time"] = 0.4
+            cop["avoid_time"] = 0.4
+            return -cop["avoid_dir"]
+        cop["avoid_time"] = 0.4
         return cop["avoid_dir"]
     return clamp(diff * 2.5, -1.0, 1.0)
 
@@ -944,10 +1060,17 @@ def update_cops(dt):
             continue
         steer = cop_steer(cop, dt)
         target = (cruise * cop["speed_factor"] + stars() * 18) * cop["stats"]["speed"]
+        # Brake early for corners and obstacles.
+        if abs(steer) > 0.7:
+            target *= 0.40
+        elif abs(steer) > 0.3:
+            target *= 0.65
+        if cop["avoid_time"] > 0:
+            target = min(target, 180)
         if cop["reverse_time"] > 0:
             target = -230
         drive(cop, dt, steer, target, False)
-        # stuck? If it is almost stopped for a whole second, back up for a moment
+# stuck? If it is almost stopped for a whole second, back up for a moment
         if math.hypot(cop["vx"], cop["vy"]) < 45 and cop["reverse_time"] <= 0:
             cop["stuck_time"] += dt
             if cop["stuck_time"] > 1.0:
@@ -960,6 +1083,34 @@ def update_cops(dt):
     cops[:] = [c for c in cops
                if math.hypot(c["x"] - car["x"], c["y"] - car["y"]) < 2600 and c["burn_time"] < 12]
 
+def spawn_cop():
+    """Add a police car far away, driving toward the player."""
+    point = random_road_point(500, 900)
+    if point is None:
+        return
+    # Snap to the centre of the nearest road.
+    x, y = point
+    road_x = round(x / BLOCK) * BLOCK
+    road_y = round(y / BLOCK) * BLOCK
+    if abs(x - road_x) < abs(y - road_y):
+        x = road_x
+        angle = math.pi / 2 if car["y"] >= y else -math.pi / 2
+    else:
+        y = road_y
+        angle = 0 if car["x"] >= x else math.pi
+    point = (x, y)
+    if any(math.hypot(x - v["x"], y - v["y"]) < 110 for v in everyone()):
+        return
+    kind = "cruiser"
+    swats = len([c for c in cops if c["kind"] == "swat" and not c["dead"]])
+    if stars() >= 3 and swats < stars() and random.random() < 0.4:
+        kind = "swat"
+    cop = make_vehicle(point[0], point[1], angle, kind)
+    cop["vx"] = math.cos(angle) * 300
+    cop["vy"] = math.sin(angle) * 300
+    cop["flank"] = random.choice([-1, 0, 0, 1]) * random.uniform(60, 130)
+    cop["speed_factor"] = random.uniform(1.10, 1.25)
+    cops.append(cop)
 
 def spawn_cops(dt):
     """Every so often, send a new cop (more cops when the wanted level is higher)."""
@@ -967,8 +1118,7 @@ def spawn_cops(dt):
     live = len([c for c in cops if not c["dead"]])
     if game["spawn_time"] <= 0 and live < 2 + 2 * stars():
         spawn_cop()
-        game["spawn_time"] = 0.8
-
+        game["spawn_time"] = 0.4
 
 def update_coins():
     """Pick up coins that are close; keep about 10 coins on the roads."""
@@ -1001,12 +1151,14 @@ def handle_collisions():
     for v in everyone():
         impact, hit_x, hit_y = collide_with_buildings(v)
         if impact > 120:
-            v["hp"] -= impact * 0.03 * v["stats"]["armour"]
+            damage_factor = 0.03 if v is car else 0.005
+            v["hp"] -= impact * damage_factor * v["stats"]["armour"]
             impact_effects(hit_x, hit_y, impact, v is car)
-        if impact > 60 and v is not car:                  # a cop hit a wall: turn away from it
+        if impact > 60 and v is not car and not v["dead"] and v["reverse_time"] <= 0:                  # a cop hit a wall: turn away from it
+            v["reverse_time"] = 0.8
             v["avoid_time"] = 0.6
             v["avoid_dir"] = 1 if v["last_diff"] >= 0 else -1
-    # cars against cars: check every pair once
+# cars against cars: check every pair once
     vehicles = everyone()
     for i in range(len(vehicles)):
         for j in range(i + 1, len(vehicles)):
@@ -1141,7 +1293,7 @@ def update_particles(dt):
     game["flash"] = max(0.0, game["flash"] - dt)
 
 
-# >>> NEW IN CLASS 7
+  
 # ---------------- the bank cutscene ----------------
 def begin_intro():
     """Set up the cutscene: the crew runs out of the bank and into the car."""
@@ -1207,7 +1359,7 @@ def draw_intro_overlay():
 
 # ---------------- menu, story and car select ----------------
 def draw_menu():
-    draw_overlay([("ESCAPE ROAD", big_font, GOLD),
+    draw_overlay([("HEIST HIGHWAY", big_font, GOLD),
                   ("THE GREAT BANK HEIST", font, RED),
                   ("You just robbed a bank. Now outrun the police!", font, WHITE),
                   ("A / D steer    SPACE handbrake drift    S brake", small_font, GREY),
@@ -1302,7 +1454,7 @@ def update_play(dt, keys):
         game["state"] = "dead"
         game["best"] = max(game["best"], score())
         explode(car["x"], car["y"], 1.6)
-        # >>> NEW IN CLASS 7
+          
         save_best(game["best"])
 
 
@@ -1310,7 +1462,7 @@ def update(dt, keys):
     """Everything that changes in one frame."""
     if game["state"] == "play":
         update_play(dt, keys)
-    # >>> NEW IN CLASS 7
+      
     elif game["state"] == "intro":
         update_intro(dt)
     elif game["state"] == "story":
@@ -1327,7 +1479,7 @@ def draw():
         tint = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
         tint.fill((255, 40, 40, 40))
         screen.blit(tint, (0, 0))
-    # >>> NEW IN CLASS 7
+      
     if game["state"] == "menu":
         draw_menu()
     elif game["state"] == "story":
@@ -1341,10 +1493,10 @@ def draw():
     pygame.display.flip()                                # show the finished picture
 
 
-# ======================================================================
+ 
 # 10. EVENTS AND THE MAIN LOOP
-# ======================================================================
-# >>> NEW IN CLASS 7
+ 
+  
 def handle_events():
     """Look at what the player did. Returns False when the game should stop."""
     for event in pygame.event.get():
